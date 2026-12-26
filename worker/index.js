@@ -4,7 +4,7 @@
  * Integrates live Polymarket Gamma API, CoinGecko spot, and @omar's MacroPulse macro feeds.
  */
 
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const MAX_BODY_BYTES = 262144; // 256 KiB DoS guard
 
 async function sha256Hex(str) {
@@ -376,42 +376,25 @@ export default {
 
       if (path === '/api/backtest/batch' && request.method === 'POST') {
         const paymentHeader = request.headers.get('X-PAYMENT') || request.headers.get('X-402-Payment');
-        if (!paymentHeader) {
-          return jsonResponse(
-            {
-              ok: false,
-              error: 'Payment Required',
-              x402: {
-                price_usd: 0.005,
-                currency: 'USDC',
-                network: 'base',
-                manifest: '/.well-known/x402',
-                hint: 'Single-model POST /api/backtest/calibrate is free; batch multi-model comparison requires x402 payment header.',
-              },
+        // Fail-closed x402 verification: without a configured facilitator/on-chain verifier,
+        // NEVER accept arbitrary/self-signed X-PAYMENT strings.
+        return jsonResponse(
+          {
+            ok: false,
+            error: paymentHeader
+              ? 'Payment Verification Failed (fail-closed: facilitator settlement proof required)'
+              : 'Payment Required',
+            x402: {
+              price_usd: 0.005,
+              currency: 'USDC',
+              network: 'base',
+              manifest: '/.well-known/x402',
+              fail_closed: true,
+              hint: 'Single-model POST /api/backtest/calibrate is free; batch multi-model comparison requires verified facilitator x402 settlement.',
             },
-            402
-          );
-        }
-        const rawText = await request.text();
-        if (rawText.length > MAX_BODY_BYTES) {
-          return jsonResponse({ ok: false, error: 'Payload too large (max 256 KiB)' }, 413);
-        }
-        const body = JSON.parse(rawText);
-        if (!Array.isArray(body.models) || body.models.length === 0 || body.models.length > 25) {
-          return jsonResponse({ ok: false, error: 'models must be an array of 1..25 named forecast sets' }, 400);
-        }
-        const results = body.models.map((m, idx) => ({
-          name: String(m.name || `model_${idx + 1}`).slice(0, 64),
-          ...computeCalibration({
-            forecasts: m.forecasts,
-            bins: body.bins ?? 10,
-            bankroll: body.bankroll ?? 1000,
-            kelly_fraction: body.kelly_fraction ?? 0.25,
-            fee_bps: body.fee_bps ?? 0,
-          }),
-        }));
-        results.sort((a, b) => a.brier_score - b.brier_score);
-        return jsonResponse({ ok: true, ranked_by: 'brier_score_asc', count: results.length, results });
+          },
+          402
+        );
       }
 
       if (path === '/api/markets/live' && request.method === 'GET') {
