@@ -101,4 +101,34 @@ test('Worker fetch routes: /health, OPTIONS CORS, /api/kelly, /api/backtest/cali
 
   const nf = await worker.fetch(new Request('https://calibraquant.example/nope'));
   assert.equal(nf.status, 404);
+
+  const x402Manifest = await worker.fetch(new Request('https://calibraquant.example/.well-known/x402'));
+  assert.equal(x402Manifest.status, 200);
+  const xJson = await x402Manifest.json();
+  assert.equal(xJson.protocol, 'x402');
+
+  const batchUnpaid = await worker.fetch(
+    new Request('https://calibraquant.example/api/backtest/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ models: [] }),
+    })
+  );
+  assert.equal(batchUnpaid.status, 402);
+
+  const batchPaid = await worker.fetch(
+    new Request('https://calibraquant.example/api/backtest/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-PAYMENT': 'test-receipt' },
+      body: JSON.stringify({
+        models: [
+          { name: 'good', forecasts: [{ prob: 0.9, outcome: 1 }, { prob: 0.1, outcome: 0 }] },
+          { name: 'noisy', forecasts: [{ prob: 0.5, outcome: 1 }, { prob: 0.5, outcome: 0 }] },
+        ],
+      }),
+    })
+  );
+  assert.equal(batchPaid.status, 200);
+  const bpJson = await batchPaid.json();
+  assert.equal(bpJson.results[0].name, 'good');
 });
