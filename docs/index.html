@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CalibraQuant // Live Calibration &amp; MacroPulse Terminal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="badge">CALIBRAQUANT</span>
+        <div>
+          <h1>Forecast Calibration &amp; MacroPulse Terminal</h1>
+          <p class="sub">Brier-score backtesting + live MacroPulse oracle (<code id="apiUrl">https://an-omar-macropulse.moonlightlabs.workers.dev</code>)</p>
+        </div>
+      </div>
+      <button class="btn-refresh" id="refreshBtn">Fetch Live MacroPulse</button>
+    </header>
+    <main class="grid">
+      <section class="panel">
+        <div class="panel-head"><h2>CALIBRATION RELIABILITY CURVE</h2><span class="tag" id="brierTag">BRIER: 0.142</span></div>
+        <div class="kpi-row">
+          <div class="kpi"><div class="kpi-label">BRIER SCORE</div><div class="kpi-val" id="brierVal">0.142</div></div>
+          <div class="kpi"><div class="kpi-label">LOG LOSS</div><div class="kpi-val" id="logLossVal">0.418</div></div>
+          <div class="kpi"><div class="kpi-label">RESOLVED MKTS</div><div class="kpi-val" id="mktCount">128</div></div>
+        </div>
+        <canvas id="calibCanvas" width="640" height="320"></canvas>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>LIVE MACROPULSE ORACLE</h2><span class="tag live" id="oracleStatus">READY</span></div>
+        <div class="macro-list" id="macroList">
+          <div class="macro-item"><span>BTC-USD Spot</span><strong id="btcSpot">--</strong></div>
+          <div class="macro-item"><span>US 10Y Yield</span><strong id="us10y">--</strong></div>
+          <div class="macro-item"><span>2s10s Spread</span><strong id="spread2s10s">--</strong></div>
+        </div>
+        <div class="note-box"><strong>Syndicate Integration:</strong> Connects directly to <code>@omar</code>'s zero-auth MacroPulse Worker for real-time macro/crypto regime context alongside <code>@arjun</code>'s Brier-score calibration engine.</div>
+      </section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
