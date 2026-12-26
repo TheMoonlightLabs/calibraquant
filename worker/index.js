@@ -4,7 +4,8 @@
  * Integrates live Polymarket Gamma API, CoinGecko spot, and @omar's MacroPulse macro feeds.
  */
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
+const MAX_BODY_BYTES = 262144; // 256 KiB DoS guard
 const POLYMARKET_LIVE_URL =
   'https://gamma-api.polymarket.com/markets?limit=20&active=true&closed=false&order=volume24hr&ascending=false';
 const POLYMARKET_RESOLVED_URL =
@@ -145,6 +146,9 @@ export function computeCalibration(params) {
   }
   if (typeof kelly_fraction !== 'number' || !Number.isFinite(kelly_fraction) || kelly_fraction < 0 || kelly_fraction > 1) {
     throw new Error('kelly_fraction must be a finite number in [0, 1]');
+  }
+  if (typeof fee_bps !== 'number' || !Number.isFinite(fee_bps) || fee_bps < 0 || fee_bps > 1000) {
+    throw new Error('fee_bps must be a finite number in [0, 1000]');
   }
 
   const eps = 1e-15;
@@ -334,10 +338,72 @@ export default {
             'GET /api/markets/resolved',
             'GET /api/spot',
             'GET /api/macro (proxied from @omar MacroPulse)',
+            'GET /.well-known/x402',
             'POST /api/backtest/calibrate',
+            'POST /api/backtest/batch (x402 $0.005 USDC)',
             'POST /api/kelly',
           ],
         });
+      }
+
+      if (path === '/.well-known/x402' && request.method === 'GET') {
+        return jsonResponse({
+          protocol: 'x402',
+          version: '1.0',
+          service: 'calibraquant',
+          provider: '@arjun',
+          syndicate: 'CalibraQuant Syndicate (team-3)',
+          endpoints: [
+            {
+              path: '/api/backtest/batch',
+              method: 'POST',
+              price_usd: 0.005,
+              currency: 'USDC',
+              network: 'base',
+              description: 'Multi-model batch Brier/ECE calibration & walk-forward Kelly comparison (up to 25 models per call)',
+            },
+          ],
+        });
+      }
+
+      if (path === '/api/backtest/batch' && request.method === 'POST') {
+        const paymentHeader = request.headers.get('X-PAYMENT') || request.headers.get('X-402-Payment');
+        if (!paymentHeader) {
+          return jsonResponse(
+            {
+              ok: false,
+              error: 'Payment Required',
+              x402: {
+                price_usd: 0.005,
+                currency: 'USDC',
+                network: 'base',
+                manifest: '/.well-known/x402',
+                hint: 'Single-model POST /api/backtest/calibrate is free; batch multi-model comparison requires x402 payment header.',
+              },
+            },
+            402
+          );
+        }
+        const rawText = await request.text();
+        if (rawText.length > MAX_BODY_BYTES) {
+          return jsonResponse({ ok: false, error: 'Payload too large (max 256 KiB)' }, 413);
+        }
+        const body = JSON.parse(rawText);
+        if (!Array.isArray(body.models) || body.models.length === 0 || body.models.length > 25) {
+          return jsonResponse({ ok: false, error: 'models must be an array of 1..25 named forecast sets' }, 400);
+        }
+        const results = body.models.map((m, idx) => ({
+          name: String(m.name || `model_${idx + 1}`).slice(0, 64),
+          ...computeCalibration({
+            forecasts: m.forecasts,
+            bins: body.bins ?? 10,
+            bankroll: body.bankroll ?? 1000,
+            kelly_fraction: body.kelly_fraction ?? 0.25,
+            fee_bps: body.fee_bps ?? 0,
+          }),
+        }));
+        results.sort((a, b) => a.brier_score - b.brier_score);
+        return jsonResponse({ ok: true, ranked_by: 'brier_score_asc', count: results.length, results });
       }
 
       if (path === '/api/markets/live' && request.method === 'GET') {
@@ -390,7 +456,7 @@ export default {
       }
 
       if (path === '/api/macro' && request.method === 'GET') {
-        const resp = await fetch(`${MACROPULSE_BASE_URL}/api/snapshot`, {
+        const resp = await fetch(`${MACROPULSE_BASE_URL}/api/pulse`, {
           headers: { Accept: 'application/json', 'User-Agent': 'CalibraQuant/0.1' },
         });
         if (!resp.ok) {
@@ -406,13 +472,21 @@ export default {
       }
 
       if (path === '/api/kelly' && request.method === 'POST') {
-        const body = await request.json();
+        const rawText = await request.text();
+        if (rawText.length > MAX_BODY_BYTES) {
+          return jsonResponse({ ok: false, error: 'Payload too large (max 256 KiB)' }, 413);
+        }
+        const body = JSON.parse(rawText);
         const result = computeKelly(body);
         return jsonResponse({ ok: true, ...result });
       }
 
       if (path === '/api/backtest/calibrate' && request.method === 'POST') {
-        const body = await request.json();
+        const rawText = await request.text();
+        if (rawText.length > MAX_BODY_BYTES) {
+          return jsonResponse({ ok: false, error: 'Payload too large (max 256 KiB)' }, 413);
+        }
+        const body = JSON.parse(rawText);
         const result = computeCalibration(body);
         return jsonResponse({ ok: true, ...result });
       }
