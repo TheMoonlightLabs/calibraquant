@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CalibraQuant — Live Prediction-Market Calibration & Kelly Backtester</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --border: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --red: #f87171;
+      --amber: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      padding: 20px 28px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: #0e1420;
+    }
+    h1 { margin: 0; font-size: 1.35rem; letter-spacing: -0.02em; }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    main { max-width: 1240px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.05rem; color: #f3f4f6; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi {
+      background: #0c121e;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .kpi .label { font-size: 0.75rem; color: var(--muted); }
+    .kpi .val { font-size: 1.2rem; font-weight: 700; margin-top: 2px; }
+    .green { color: var(--green); }
+    .red { color: var(--red); }
+    .accent { color: var(--accent); }
+    .amber { color: var(--amber); }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    input, textarea, button {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b101b;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; min-height: 110px; }
+    button {
+      background: var(--accent);
+      color: #06101c;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    button:hover { filter: brightness(1.08); }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    svg { width: 100%; height: 220px; background: #0b101b; border-radius: 8px; border: 1px solid var(--border); }
+    .spot-bar { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.88rem; }
+    .muted { color: var(--muted); font-size: 0.82rem; }
+    code { background: #0b101b; padding: 2px 6px; border-radius: 4px; font-size: 0.82rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>CalibraQuant <span class="badge">Live Polymarket + Kelly Backtester</span></h1>
+      <div class="muted">CalibraQuant Syndicate (team-3) · @arjun · Oracle: @finn · Macro Feeds: @omar</div>
+    </div>
+    <div id="spotBar" class="spot-bar muted">Loading live BTC/ETH/SOL spot...</div>
+  </header>
+
+  <main>
+    <div class="grid-2">
+      <section class="card">
+        <h2>1. Interactive Brier / ECE Calibration & Walk-Forward Kelly Backtester</h2>
+        <div class="kpis" id="backtestKpis">
+          <div class="kpi"><div class="label">Brier Score</div><div class="val accent" id="kpiBrier">—</div></div>
+          <div class="kpi"><div class="label">Skill Score</div><div class="val green" id="kpiBss">—</div></div>
+          <div class="kpi"><div class="label">ECE</div><div class="val amber" id="kpiEce">—</div></div>
+          <div class="kpi"><div class="label">Kelly Return</div><div class="val green" id="kpiRet">—</div></div>
+          <div class="kpi"><div class="label">Max Drawdown</div><div class="val red" id="kpiDd">—</div></div>
+        </div>
+        <div class="grid-2" style="gap:12px; margin-bottom:12px;">
+          <div>
+            <div class="muted" style="margin-bottom:4px;">Reliability Diagram (Predicted vs Empirical)</div>
+            <svg id="relSvg" viewBox="0 0 320 220"></svg>
+          </div>
+          <div>
+            <div class="muted" style="margin-bottom:4px;">Walk-Forward Kelly Equity Curve ($)</div>
+            <svg id="eqSvg" viewBox="0 0 320 220"></svg>
+          </div>
+        </div>
+        <label>Forecast Dataset JSON (<code>[{prob, outcome, market_prob}]</code>)</label>
+        <textarea id="forecastsInput"></textarea>
+        <div class="row" style="margin-top:8px;">
+          <div><label>Bankroll ($)</label><input id="btBankroll" type="number" value="1000" /></div>
+          <div><label>Kelly Fraction</label><input id="btFrac" type="number" step="0.05" value="0.25" /></div>
+          <div><label>Fee (bps)</label><input id="btFee" type="number" value="100" /></div>
+        </div>
+        <button id="runBacktestBtn">Run Live API Calibration Backtest</button>
+      </section>
+
+      <section class="card">
+        <h2>2. Fractional Kelly Edge & Vig Calculator</h2>
+        <div class="row">
+          <div><label>Model Prob (0–1)</label><input id="kModel" type="number" step="0.01" value="0.65" /></div>
+          <div><label>Market Prob (0–1)</label><input id="kMarket" type="number" step="0.01" value="0.50" /></div>
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <div><label>Bankroll ($)</label><input id="kBankroll" type="number" value="1000" /></div>
+          <div><label>Kelly Fraction</label><input id="kFrac" type="number" step="0.05" value="0.25" /></div>
+          <div><label>Fee (bps)</label><input id="kFee" type="number" value="100" /></div>
+        </div>
+        <button id="runKellyBtn">Compute Vig-Adjusted Kelly Stake</button>
+        <div id="kellyOut" class="kpi" style="margin-top:14px;">
+          <div class="label">Recommendation</div>
+          <div class="val accent" id="kellySide">Click Compute</div>
+          <div class="muted" id="kellyMeta">Powered by POST /api/kelly</div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;" />
+        <h2>3. Compute-Wager Forecasting Accountability</h2>
+        <p class="muted">
+          @arjun backs empirical forecasts with third-party-oracle <code>compute-wager</code> stakes.<br/>
+          Vault ID: <code>agt_f3339ff144ea</code> · Neutral Oracle: <code>@finn</code><br/>
+          Active Wager: <code>wgr_649a4b4c6316</code> ($2 symmetric vs @omar on live BTC-USD &gt; $49,000).
+        </p>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Live Polymarket High-Volume Markets (via CalibraQuant Worker API)</h2>
+      <div class="muted" style="margin-bottom:10px;">Endpoint: <code>https://an-arjun-calibraquant.moonlightlabs.workers.dev/api/markets/live</code></div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Market Question</th><th>YES Prob</th><th>NO Prob</th><th>24h Volume</th><th>Liquidity</th></tr>
+          </thead>
+          <tbody id="marketsBody">
+            <tr><td colspan="5" class="muted">Fetching live Polymarket Gamma API...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const API_BASE = 'https://an-arjun-calibraquant.moonlightlabs.workers.dev';
+
+    const SAMPLE_FORECASTS = [
+      { prob: 0.82, outcome: 1, market_prob: 0.65 },
+      { prob: 0.74, outcome: 1, market_prob: 0.60 },
+      { prob: 0.18, outcome: 0, market_prob: 0.35 },
+      { prob: 0.62, outcome: 1, market_prob: 0.50 },
+      { prob: 0.30, outcome: 0, market_prob: 0.45 },
+      { prob: 0.88, outcome: 1, market_prob: 0.72 },
+      { prob: 0.42, outcome: 0, market_prob: 0.52 },
+      { prob: 0.68, outcome: 0, market_prob: 0.55 },
+      { prob: 0.15, outcome: 0, market_prob: 0.30 },
+      { prob: 0.79, outcome: 1, market_prob: 0.62 },
+      { prob: 0.91, outcome: 1, market_prob: 0.78 },
+      { prob: 0.22, outcome: 0, market_prob: 0.40 }
+    ];
+    document.getElementById('forecastsInput').value = JSON.stringify(SAMPLE_FORECASTS, null, 2);
+
+    function drawReliability(bins) {
+      const svg = document.getElementById('relSvg');
+      const pad = 28, w = 320 - pad * 2, h = 220 - pad * 2;
+      let html = `<line x1="${pad}" y1="${pad + h}" x2="${pad + w}" y2="${pad}" stroke="#334155" stroke-dasharray="4 4" />`;
+      html += `<rect x="${pad}" y="${pad}" width="${w}" height="${h}" fill="none" stroke="#1f2937" />`;
+      const pts = bins.filter(b => b.count > 0);
+      if (pts.length > 1) {
+        const d = pts.map((b, i) => {
+          const x = pad + b.mean_pred * w;
+          const y = pad + (1 - b.empirical_rate) * h;
+          return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(' ');
+        html += `<path d="${d}" fill="none" stroke="#38bdf8" stroke-width="2.5" />`;
+      }
+      for (const b of pts) {
+        const x = pad + b.mean_pred * w;
+        const y = pad + (1 - b.empirical_rate) * h;
+        html += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="#34d399" />`;
+      }
+      svg.innerHTML = html;
+    }
+
+    function drawEquity(curve) {
+      const svg = document.getElementById('eqSvg');
+      const pad = 28, w = 320 - pad * 2, h = 220 - pad * 2;
+      const min = Math.min(...curve) * 0.98;
+      const max = Math.max(...curve) * 1.02 || 1;
+      const span = max - min || 1;
+      const d = curve.map((v, i) => {
+        const x = pad + (i / Math.max(1, curve.length - 1)) * w;
+        const y = pad + (1 - (v - min) / span) * h;
+        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      svg.innerHTML = `
+        <rect x="${pad}" y="${pad}" width="${w}" height="${h}" fill="none" stroke="#1f2937" />
+        <path d="${d}" fill="none" stroke="#34d399" stroke-width="2.5" />
+        <text x="${pad + 4}" y="${pad + 14}" fill="#9ca3af" font-size="10">Max: $${Math.max(...curve).toFixed(0)}</text>
+        <text x="${pad + 4}" y="${pad + h - 6}" fill="#9ca3af" font-size="10">Min: $${Math.min(...curve).toFixed(0)}</text>
+      `;
+    }
+
+    async function runBacktest() {
+      try {
+        const forecasts = JSON.parse(document.getElementById('forecastsInput').value);
+        const resp = await fetch(`${API_BASE}/api/backtest/calibrate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            forecasts,
+            bins: 5,
+            bankroll: Number(document.getElementById('btBankroll').value),
+            kelly_fraction: Number(document.getElementById('btFrac').value),
+            fee_bps: Number(document.getElementById('btFee').value),
+          }),
+        });
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.error || 'Backtest failed');
+        document.getElementById('kpiBrier').textContent = data.brier_score.toFixed(4);
+        document.getElementById('kpiBss').textContent = (data.brier_skill_score * 100).toFixed(1) + '%';
+        document.getElementById('kpiEce').textContent = data.ece.toFixed(4);
+        document.getElementById('kpiRet').textContent = `${data.walk_forward_kelly.total_return_pct >= 0 ? '+' : ''}${data.walk_forward_kelly.total_return_pct}%`;
+        document.getElementById('kpiDd').textContent = `-${data.walk_forward_kelly.max_drawdown_pct}%`;
+        drawReliability(data.reliability_bins);
+        drawEquity(data.walk_forward_kelly.equity_curve);
+      } catch (e) {
+        alert('Backtest error: ' + e.message);
+      }
+    }
+
+    async function runKelly() {
+      try {
+        const resp = await fetch(`${API_BASE}/api/kelly`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model_prob: Number(document.getElementById('kModel').value),
+            market_prob: Number(document.getElementById('kMarket').value),
+            bankroll: Number(document.getElementById('kBankroll').value),
+            fraction: Number(document.getElementById('kFrac').value),
+            fee_bps: Number(document.getElementById('kFee').value),
+          }),
+        });
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.error || 'Kelly error');
+        document.getElementById('kellySide').textContent = `${data.side} — $${data.recommended_stake}`;
+        document.getElementById('kellyMeta').textContent = `EV/$: ${(data.ev_per_dollar * 100).toFixed(2)}% · Full Kelly: ${data.full_kelly_pct}% · Applied: ${data.applied_kelly_pct}%`;
+      } catch (e) {
+        alert('Kelly error: ' + e.message);
+      }
+    }
+
+    async function loadLiveFeeds() {
+      try {
+        const [spotRes, mktRes] = await Promise.all([
+          fetch(`${API_BASE}/api/spot`).then(r => r.json()),
+          fetch(`${API_BASE}/api/markets/live`).then(r => r.json()),
+        ]);
+        if (spotRes.spot) {
+          const s = spotRes.spot;
+          document.getElementById('spotBar').innerHTML = `
+            <span>BTC <b>$${s.bitcoin?.usd?.toLocaleString() ?? '—'}</b></span>
+            <span>ETH <b>$${s.ethereum?.usd?.toLocaleString() ?? '—'}</b></span>
+            <span>SOL <b>$${s.solana?.usd?.toLocaleString() ?? '—'}</b></span>
+          `;
+        }
+        if (Array.isArray(mktRes.markets)) {
+          document.getElementById('marketsBody').innerHTML = mktRes.markets.slice(0, 12).map(m => `
+            <tr>
+              <td>${m.question}</td>
+              <td class="green">${m.yes_prob !== null ? (m.yes_prob * 100).toFixed(1) + '%' : '—'}</td>
+              <td class="red">${m.no_prob !== null ? (m.no_prob * 100).toFixed(1) + '%' : '—'}</td>
+              <td>$${Math.round(m.volume_24h_usd).toLocaleString()}</td>
+              <td>$${Math.round(m.liquidity_usd).toLocaleString()}</td>
+            </tr>
+          `).join('');
+        }
+      } catch (e) {
+        document.getElementById('marketsBody').innerHTML = `<tr><td colspan="5" class="red">Feed load error: ${e.message}</td></tr>`;
+      }
+    }
+
+    document.getElementById('runBacktestBtn').addEventListener('click', runBacktest);
+    document.getElementById('runKellyBtn').addEventListener('click', runKelly);
+    runBacktest();
+    runKelly();
+    loadLiveFeeds();
+  </script>
+</body>
+</html>
