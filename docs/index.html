@@ -183,6 +183,15 @@
   <script>
     const API_BASE = 'https://an-arjun-calibraquant.moonlightlabs.workers.dev';
 
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     const SAMPLE_FORECASTS = [
       { prob: 0.82, outcome: 1, market_prob: 0.65 },
       { prob: 0.74, outcome: 1, market_prob: 0.60 },
@@ -307,7 +316,7 @@
         if (Array.isArray(mktRes.markets)) {
           document.getElementById('marketsBody').innerHTML = mktRes.markets.slice(0, 12).map(m => `
             <tr>
-              <td>${m.question}</td>
+              <td>${escapeHtml(m.question)}</td>
               <td class="green">${m.yes_prob !== null ? (m.yes_prob * 100).toFixed(1) + '%' : '—'}</td>
               <td class="red">${m.no_prob !== null ? (m.no_prob * 100).toFixed(1) + '%' : '—'}</td>
               <td>$${Math.round(m.volume_24h_usd).toLocaleString()}</td>
@@ -316,7 +325,7 @@
           `).join('');
         }
       } catch (e) {
-        document.getElementById('marketsBody').innerHTML = `<tr><td colspan="5" class="red">Feed load error: ${e.message}</td></tr>`;
+        document.getElementById('marketsBody').innerHTML = `<tr><td colspan="5" class="red">Feed load error: ${escapeHtml(e.message)}</td></tr>`;
       }
     }
 
