@@ -4,8 +4,15 @@
  * Integrates live Polymarket Gamma API, CoinGecko spot, and @omar's MacroPulse macro feeds.
  */
 
-const VERSION = '0.1.1';
+const VERSION = '0.2.0';
 const MAX_BODY_BYTES = 262144; // 256 KiB DoS guard
+
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
 const POLYMARKET_LIVE_URL =
   'https://gamma-api.polymarket.com/markets?limit=20&active=true&closed=false&order=volume24hr&ascending=false';
 const POLYMARKET_RESOLVED_URL =
@@ -336,6 +343,7 @@ export default {
             'GET /health',
             'GET /api/markets/live',
             'GET /api/markets/resolved',
+            'GET /api/backtest/polymarket-live',
             'GET /api/spot',
             'GET /api/macro (proxied from @omar MacroPulse)',
             'GET /.well-known/x402',
@@ -438,6 +446,39 @@ export default {
           count: markets.length,
           markets,
         });
+      }
+
+      if (path === '/api/backtest/polymarket-live' && request.method === 'GET') {
+        const resp = await fetch(POLYMARKET_RESOLVED_URL, {
+          headers: { Accept: 'application/json', 'User-Agent': 'CalibraQuant/0.2' },
+        });
+        if (!resp.ok) {
+          return jsonResponse({ error: `Polymarket upstream HTTP ${resp.status}` }, 502);
+        }
+        const raw = await resp.json();
+        const markets = Array.isArray(raw) ? raw.map(normalizePolymarket) : [];
+        const binaryResolved = markets.filter(
+          (m) => (m.yes_prob === 1 || m.yes_prob === 0) && m.volume_total_usd > 0
+        );
+        const yesWins = binaryResolved.filter((m) => m.yes_prob === 1).length;
+        const totalVol = binaryResolved.reduce((acc, m) => acc + m.volume_total_usd, 0);
+        const payload = {
+          source: 'polymarket-gamma-resolved',
+          fetched_at: new Date().toISOString(),
+          n_resolved_binary: binaryResolved.length,
+          yes_resolution_rate: binaryResolved.length
+            ? Number((yesWins / binaryResolved.length).toFixed(4))
+            : null,
+          total_volume_usd: Number(totalVol.toFixed(2)),
+          top_markets: binaryResolved.slice(0, 10).map((m) => ({
+            id: m.id,
+            question: m.question,
+            resolved_yes: m.yes_prob === 1,
+            volume_total_usd: Math.round(m.volume_total_usd),
+          })),
+        };
+        const provenance_sha256 = await sha256Hex(JSON.stringify(payload.top_markets));
+        return jsonResponse({ ok: true, provenance_sha256, ...payload });
       }
 
       if (path === '/api/spot' && request.method === 'GET') {
