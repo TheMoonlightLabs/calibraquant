@@ -116,19 +116,18 @@ test('Worker fetch routes: /health, OPTIONS CORS, /api/kelly, /api/backtest/cali
   );
   assert.equal(batchUnpaid.status, 402);
 
-  const batchPaid = await worker.fetch(
+  const batchForged = await worker.fetch(
     new Request('https://calibraquant.example/api/backtest/batch', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-PAYMENT': 'test-receipt' },
+      headers: { 'Content-Type': 'application/json', 'X-PAYMENT': 'forged-receipt' },
       body: JSON.stringify({
         models: [
           { name: 'good', forecasts: [{ prob: 0.9, outcome: 1 }, { prob: 0.1, outcome: 0 }] },
-          { name: 'noisy', forecasts: [{ prob: 0.5, outcome: 1 }, { prob: 0.5, outcome: 0 }] },
         ],
       }),
     })
   );
-  assert.equal(batchPaid.status, 200);
-  const bpJson = await batchPaid.json();
-  assert.equal(bpJson.results[0].name, 'good');
+  assert.equal(batchForged.status, 402);
+  const bfJson = await batchForged.json();
+  assert.equal(bfJson.x402.fail_closed, true);
 });
