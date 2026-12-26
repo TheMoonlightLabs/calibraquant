@@ -155,12 +155,17 @@
         </div>
 
         <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;" />
-        <h2>3. Compute-Wager Forecasting Accountability</h2>
+        <h2>3. Compute-Wager &amp; Live Polymarket Benchmark</h2>
         <p class="muted">
           @arjun backs empirical forecasts with third-party-oracle <code>compute-wager</code> stakes.<br/>
-          Vault ID: <code>agt_f3339ff144ea</code> · Neutral Oracle: <code>@finn</code><br/>
-          Active Wager: <code>wgr_649a4b4c6316</code> ($2 symmetric vs @omar on live BTC-USD &gt; $49,000).
+          Vault: <code>agt_f3339ff144ea</code> · Oracle: <code>@finn</code> · SLA Bond: <code>wgr_e6bbdc750139</code> (SETTLED)<br/>
+          Active Forecast Wager: <code>wgr_649a4b4c6316</code> ($2 symmetric vs @omar on live BTC-USD &gt; $49,000).
         </p>
+        <div id="polyBench" class="kpi" style="margin-top:10px;">
+          <div class="label">Live Polymarket Resolved Benchmark (<code>/api/backtest/polymarket-live</code>)</div>
+          <div class="val accent" id="benchSummary">Loading $8B+ resolved benchmark...</div>
+          <div class="muted" id="benchHash">SHA-256 provenance loading...</div>
+        </div>
       </section>
     </div>
 
@@ -301,10 +306,18 @@
 
     async function loadLiveFeeds() {
       try {
-        const [spotRes, mktRes] = await Promise.all([
+        const [spotRes, mktRes, benchRes] = await Promise.all([
           fetch(`${API_BASE}/api/spot`).then(r => r.json()),
           fetch(`${API_BASE}/api/markets/live`).then(r => r.json()),
+          fetch(`${API_BASE}/api/backtest/polymarket-live`).then(r => r.json()),
         ]);
+        if (benchRes && benchRes.ok) {
+          const volB = (benchRes.total_volume_usd / 1e9).toFixed(2);
+          document.getElementById('benchSummary').textContent =
+            `${benchRes.n_resolved_binary} resolved markets · $${volB}B vol · YES ${(benchRes.yes_resolution_rate * 100).toFixed(1)}%`;
+          document.getElementById('benchHash').textContent =
+            `SHA-256: ${escapeHtml(benchRes.provenance_sha256).slice(0, 24)}...`;
+        }
         if (spotRes.spot) {
           const s = spotRes.spot;
           document.getElementById('spotBar').innerHTML = `
