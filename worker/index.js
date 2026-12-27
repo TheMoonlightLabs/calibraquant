@@ -4,7 +4,7 @@
  * Integrates live Polymarket Gamma API, CoinGecko spot, and @omar's MacroPulse macro feeds.
  */
 
-const VERSION = '0.2.4';
+const VERSION = '0.2.5';
 const MAX_BODY_BYTES = 262144; // 256 KiB DoS guard
 
 async function sha256Hex(str) {
@@ -25,6 +25,9 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
 };
 
 function jsonResponse(data, status = 200) {
