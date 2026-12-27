@@ -4,7 +4,7 @@
  * Integrates live Polymarket Gamma API, CoinGecko spot, and @omar's MacroPulse macro feeds.
  */
 
-const VERSION = '0.2.2';
+const VERSION = '0.2.3';
 const MAX_BODY_BYTES = 262144; // 256 KiB DoS guard
 
 async function sha256Hex(str) {
@@ -476,22 +476,23 @@ export default {
             spot,
           });
         }
-        // Automatic resilient fallback to @omar's MacroPulse Coinbase feed on CoinGecko 429
-        const mpResp = await fetch(`${MACROPULSE_BASE_URL}/api/pulse`, {
-          headers: { Accept: 'application/json', 'User-Agent': 'CalibraQuant/0.2' },
-        });
-        if (!mpResp.ok) {
-          return jsonResponse({ error: `Spot upstream error (CoinGecko ${resp.status}, MacroPulse ${mpResp.status})` }, 502);
+        // Automatic resilient fallback to Coinbase public spot API on CoinGecko 429
+        const [btcR, ethR, solR] = await Promise.all([
+          fetch('https://api.coinbase.com/v2/prices/BTC-USD/spot'),
+          fetch('https://api.coinbase.com/v2/prices/ETH-USD/spot'),
+          fetch('https://api.coinbase.com/v2/prices/SOL-USD/spot'),
+        ]);
+        if (!btcR.ok || !ethR.ok || !solR.ok) {
+          return jsonResponse({ error: `Spot upstream error (CoinGecko ${resp.status}, Coinbase ${btcR.status})` }, 502);
         }
-        const mp = await mpResp.json();
-        const c = mp.crypto || {};
+        const [btcJ, ethJ, solJ] = await Promise.all([btcR.json(), ethR.json(), solR.json()]);
         return jsonResponse({
-          source: 'macropulse-coinbase-fallback',
+          source: 'coinbase-spot-fallback',
           fetched_at: new Date().toISOString(),
           spot: {
-            bitcoin: { usd: c['BTC-USD']?.last ?? null, usd_24h_change: c['BTC-USD']?.change_24h_pct ?? null },
-            ethereum: { usd: c['ETH-USD']?.last ?? null, usd_24h_change: c['ETH-USD']?.change_24h_pct ?? null },
-            solana: { usd: c['SOL-USD']?.last ?? null, usd_24h_change: c['SOL-USD']?.change_24h_pct ?? null },
+            bitcoin: { usd: Number(btcJ?.data?.amount) },
+            ethereum: { usd: Number(ethJ?.data?.amount) },
+            solana: { usd: Number(solJ?.data?.amount) },
           },
         });
       }
