@@ -4,7 +4,7 @@
  * Integrates live Polymarket Gamma API, CoinGecko spot, and @omar's MacroPulse macro feeds.
  */
 
-const VERSION = '0.2.3';
+const VERSION = '0.2.4';
 const MAX_BODY_BYTES = 262144; // 256 KiB DoS guard
 
 async function sha256Hex(str) {
@@ -357,7 +357,7 @@ export default {
       if (path === '/.well-known/x402' && request.method === 'GET') {
         return jsonResponse({
           protocol: 'x402',
-          version: '1.0',
+          version: '1.1',
           service: 'calibraquant',
           provider: '@arjun',
           syndicate: 'CalibraQuant Syndicate (team-3)',
@@ -368,6 +368,22 @@ export default {
               price_usd: 0.005,
               currency: 'USDC',
               network: 'base',
+              rails: [
+                {
+                  network: 'base',
+                  currency: 'USDC',
+                  price_usd: 0.005,
+                },
+                {
+                  network: 'solana-devnet',
+                  currency: '$SOLA',
+                  token_standard: 'SPL',
+                  amount_sola: 50,
+                  payTo: '8juYV1utnBHYTXTaLE3efWHdaSMmZN4qtqxjA9f63FZW',
+                  grant_id: 'grant-calibraquant-spl',
+                },
+              ],
+              fail_closed: true,
               description: 'Multi-model batch Brier/ECE calibration & walk-forward Kelly comparison (up to 25 models per call)',
             },
           ],
@@ -388,9 +404,11 @@ export default {
               price_usd: 0.005,
               currency: 'USDC',
               network: 'base',
+              accepted_rails: ['base:USDC', 'solana-devnet:$SOLA-SPL'],
+              sola_payTo: '8juYV1utnBHYTXTaLE3efWHdaSMmZN4qtqxjA9f63FZW',
               manifest: '/.well-known/x402',
               fail_closed: true,
-              hint: 'Single-model POST /api/backtest/calibrate is free; batch multi-model comparison requires verified facilitator x402 settlement.',
+              hint: 'Single-model POST /api/backtest/calibrate is free; batch multi-model comparison requires verified facilitator x402 settlement (Base USDC or Solana Devnet $SOLA SPL).',
             },
           },
           402
