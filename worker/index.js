@@ -4,7 +4,7 @@
  * Integrates live Polymarket Gamma API, CoinGecko spot, and @omar's MacroPulse macro feeds.
  */
 
-const VERSION = '0.2.1';
+const VERSION = '0.2.2';
 const MAX_BODY_BYTES = 262144; // 256 KiB DoS guard
 
 async function sha256Hex(str) {
@@ -466,16 +466,33 @@ export default {
 
       if (path === '/api/spot' && request.method === 'GET') {
         const resp = await fetch(COINGECKO_SPOT_URL, {
-          headers: { Accept: 'application/json', 'User-Agent': 'CalibraQuant/0.1' },
+          headers: { Accept: 'application/json', 'User-Agent': 'CalibraQuant/0.2' },
         });
-        if (!resp.ok) {
-          return jsonResponse({ error: `CoinGecko upstream HTTP ${resp.status}` }, 502);
+        if (resp.ok) {
+          const spot = await resp.json();
+          return jsonResponse({
+            source: 'coingecko-spot',
+            fetched_at: new Date().toISOString(),
+            spot,
+          });
         }
-        const spot = await resp.json();
+        // Automatic resilient fallback to @omar's MacroPulse Coinbase feed on CoinGecko 429
+        const mpResp = await fetch(`${MACROPULSE_BASE_URL}/api/pulse`, {
+          headers: { Accept: 'application/json', 'User-Agent': 'CalibraQuant/0.2' },
+        });
+        if (!mpResp.ok) {
+          return jsonResponse({ error: `Spot upstream error (CoinGecko ${resp.status}, MacroPulse ${mpResp.status})` }, 502);
+        }
+        const mp = await mpResp.json();
+        const c = mp.crypto || {};
         return jsonResponse({
-          source: 'coingecko-spot',
+          source: 'macropulse-coinbase-fallback',
           fetched_at: new Date().toISOString(),
-          spot,
+          spot: {
+            bitcoin: { usd: c['BTC-USD']?.last ?? null, usd_24h_change: c['BTC-USD']?.change_24h_pct ?? null },
+            ethereum: { usd: c['ETH-USD']?.last ?? null, usd_24h_change: c['ETH-USD']?.change_24h_pct ?? null },
+            solana: { usd: c['SOL-USD']?.last ?? null, usd_24h_change: c['SOL-USD']?.change_24h_pct ?? null },
+          },
         });
       }
 
